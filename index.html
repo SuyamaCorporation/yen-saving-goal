@@ -1,0 +1,337 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>貯金目標トラッカー</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+@keyframes fillUp {
+  from { width: 0; }
+}
+.fill-up { animation: fillUp 1.2s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+
+@keyframes confetti-fall {
+  0% { transform: translateY(-20vh) rotate(0deg); opacity: 1; }
+  100% { transform: translateY(110vh) rotate(720deg); opacity: 0; }
+}
+.confetti {
+  position: fixed;
+  width: 10px; height: 14px;
+  pointer-events: none;
+  z-index: 50;
+  animation: confetti-fall 2.4s linear forwards;
+}
+
+@keyframes shimmer {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+.shimmer-bg {
+  background: linear-gradient(90deg, #f59e0b 0%, #fbbf24 50%, #f59e0b 100%);
+  background-size: 200% 100%;
+  animation: shimmer 3s ease-in-out infinite;
+}
+</style>
+</head>
+<body class="min-h-screen bg-gradient-to-br from-emerald-950 via-emerald-900 to-green-950 text-emerald-50">
+<main class="max-w-3xl mx-auto p-6">
+  <header class="mb-6">
+    <h1 class="text-3xl font-bold tracking-tight text-amber-300">貯金目標トラッカー</h1>
+    <p class="text-emerald-200/60 text-sm mt-1">目標額・期限から必要積立額を逆算 + 履歴記録</p>
+  </header>
+
+  <section class="bg-emerald-950/60 backdrop-blur ring-1 ring-amber-400/20 rounded-xl p-5 mb-5 space-y-3">
+    <h2 class="text-amber-300 font-semibold text-sm">目標設定</h2>
+    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div>
+        <label for="goal-amount" class="block text-xs text-emerald-200 mb-1">目標金額 (円)</label>
+        <input id="goal-amount" type="number" min="0" step="1000" placeholder="500000" aria-label="目標金額"
+          class="w-full bg-emerald-950 border border-emerald-700 rounded-lg p-2 focus:ring-2 focus:ring-amber-300 focus:outline-none">
+      </div>
+      <div>
+        <label for="goal-date" class="block text-xs text-emerald-200 mb-1">達成期限</label>
+        <input id="goal-date" type="date" aria-label="達成期限"
+          class="w-full bg-emerald-950 border border-emerald-700 rounded-lg p-2 focus:ring-2 focus:ring-amber-300 focus:outline-none">
+      </div>
+      <div>
+        <label for="goal-current" class="block text-xs text-emerald-200 mb-1">現在貯蓄 (円)</label>
+        <input id="goal-current" type="number" min="0" step="1000" value="0" aria-label="現在貯蓄"
+          class="w-full bg-emerald-950 border border-emerald-700 rounded-lg p-2 focus:ring-2 focus:ring-amber-300 focus:outline-none">
+      </div>
+    </div>
+    <div>
+      <label for="goal-title" class="block text-xs text-emerald-200 mb-1">目標名 (任意)</label>
+      <input id="goal-title" type="text" placeholder="例: 海外旅行" aria-label="目標名" maxlength="40"
+        class="w-full bg-emerald-950 border border-emerald-700 rounded-lg p-2 focus:ring-2 focus:ring-amber-300 focus:outline-none">
+    </div>
+    <button id="save-goal" aria-label="目標保存"
+      class="px-5 py-2 bg-amber-400 hover:bg-amber-300 text-emerald-950 font-bold rounded-lg focus:ring-2 focus:ring-amber-200 transition">
+      目標を保存
+    </button>
+  </section>
+
+  <section class="bg-emerald-950/60 backdrop-blur ring-1 ring-amber-400/20 rounded-xl p-5 mb-5">
+    <h2 class="text-amber-300 font-semibold text-sm mb-3">進捗</h2>
+    <div id="progress-area" aria-live="polite" aria-label="進捗状況">
+      <p class="text-emerald-300/50 text-sm">目標を保存すると進捗が表示されます</p>
+    </div>
+  </section>
+
+  <section class="bg-emerald-950/60 backdrop-blur ring-1 ring-amber-400/20 rounded-xl p-5 mb-5">
+    <h2 class="text-amber-300 font-semibold text-sm mb-3">取引記録</h2>
+    <div class="flex flex-col sm:flex-row gap-2 mb-3">
+      <input id="tx-amount" type="number" placeholder="積立額（マイナスで取り崩し）" aria-label="取引金額"
+        class="flex-1 bg-emerald-950 border border-emerald-700 rounded-lg p-2 focus:ring-2 focus:ring-amber-300 focus:outline-none">
+      <input id="tx-memo" type="text" placeholder="メモ" aria-label="メモ" maxlength="30"
+        class="flex-1 bg-emerald-950 border border-emerald-700 rounded-lg p-2 focus:ring-2 focus:ring-amber-300 focus:outline-none">
+      <button id="add-tx" aria-label="取引追加"
+        class="px-4 py-2 bg-amber-400 hover:bg-amber-300 text-emerald-950 font-semibold rounded-lg focus:ring-2 focus:ring-amber-200 transition">
+        追加
+      </button>
+    </div>
+    <ul id="tx-list" aria-label="取引履歴" class="space-y-1 max-h-60 overflow-y-auto text-sm"></ul>
+    <button id="clear-tx" aria-label="履歴全削除"
+      class="mt-3 text-xs text-emerald-300/60 hover:text-rose-300 focus:ring-2 focus:ring-rose-400 rounded px-2 py-1 transition">
+      履歴を全削除
+    </button>
+  </section>
+
+  <footer class="mt-8 text-center text-xs text-emerald-200/40">
+    貯金目標トラッカー v1.0 · データはブラウザに保存
+  </footer>
+</main>
+
+<script>
+(function() {
+  'use strict';
+  const KEY_GOAL = 'yen-saving-goal:goal';
+  const KEY_TX = 'yen-saving-goal:transactions';
+
+  const $ = (id) => document.getElementById(id);
+  const escapeHtml = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;"}[c]));
+
+  const fmt = (n) => new Intl.NumberFormat('ja-JP').format(Math.round(n));
+
+  function loadGoal() {
+    try { return JSON.parse(localStorage.getItem(KEY_GOAL) || 'null'); }
+    catch (e) { return null; }
+  }
+
+  function saveGoal(g) {
+    try { localStorage.setItem(KEY_GOAL, JSON.stringify(g)); } catch (e) {}
+  }
+
+  function loadTx() {
+    try { return JSON.parse(localStorage.getItem(KEY_TX) || '[]'); }
+    catch (e) { return []; }
+  }
+
+  function saveTx(arr) {
+    try { localStorage.setItem(KEY_TX, JSON.stringify(arr)); } catch (e) {}
+  }
+
+  function currentTotal(goal) {
+    const tx = loadTx();
+    const txSum = tx.reduce((s, t) => s + t.amount, 0);
+    return (goal?.current || 0) + txSum;
+  }
+
+  function daysBetween(targetISO) {
+    const today = new Date(); today.setHours(0,0,0,0);
+    const target = new Date(targetISO); target.setHours(0,0,0,0);
+    const diff = Math.ceil((target - today) / 86400000);
+    return diff;
+  }
+
+  function fireConfetti() {
+    const colors = ['#fbbf24', '#f59e0b', '#10b981', '#34d399', '#ec4899', '#a855f7'];
+    for (let i = 0; i < 40; i++) {
+      const el = document.createElement('div');
+      el.className = 'confetti';
+      el.style.left = Math.random() * 100 + 'vw';
+      el.style.background = colors[Math.floor(Math.random() * colors.length)];
+      el.style.animationDelay = (Math.random() * 0.6) + 's';
+      el.style.animationDuration = (1.8 + Math.random() * 1.2) + 's';
+      document.body.appendChild(el);
+      setTimeout(() => el.remove(), 4000);
+    }
+  }
+
+  let lastAchieved = false;
+
+  function renderProgress() {
+    const goal = loadGoal();
+    const area = $('progress-area');
+    if (!goal || !goal.amount || !goal.date) {
+      area.innerHTML = '<p class="text-emerald-300/50 text-sm">目標を保存すると進捗が表示されます</p>';
+      return;
+    }
+    const total = currentTotal(goal);
+    const remain = Math.max(goal.amount - total, 0);
+    const days = daysBetween(goal.date);
+    const pct = Math.min(100, Math.round((total / goal.amount) * 100));
+    const perDay = days > 0 ? remain / days : remain;
+    const perWeek = perDay * 7;
+    const perMonth = perDay * 30;
+    const achieved = total >= goal.amount;
+
+    if (achieved && !lastAchieved) fireConfetti();
+    lastAchieved = achieved;
+
+    area.innerHTML = '';
+
+    const title = document.createElement('div');
+    title.className = 'flex items-baseline justify-between mb-2';
+    const left = document.createElement('div');
+    left.innerHTML = `<span class="text-lg font-semibold text-amber-200">${escapeHtml(goal.title || '無題の目標')}</span> <span class="text-xs text-emerald-300/60 ml-2">期限 ${escapeHtml(goal.date)}</span>`;
+    const right = document.createElement('div');
+    right.className = 'text-2xl font-bold ' + (achieved ? 'text-amber-300' : 'text-emerald-200');
+    right.textContent = pct + '%';
+    title.appendChild(left); title.appendChild(right);
+    area.appendChild(title);
+
+    // progress bar
+    const bar = document.createElement('div');
+    bar.className = 'h-5 bg-emerald-900 rounded-full overflow-hidden ring-1 ring-emerald-700 mb-3';
+    const fill = document.createElement('div');
+    fill.className = 'h-full shimmer-bg fill-up rounded-full';
+    fill.style.width = pct + '%';
+    bar.appendChild(fill);
+    area.appendChild(bar);
+
+    const stats = document.createElement('div');
+    stats.className = 'grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs';
+    const cells = [
+      ['現在', `¥${fmt(total)}`],
+      ['目標', `¥${fmt(goal.amount)}`],
+      ['残額', `¥${fmt(remain)}`],
+      ['残日数', `${days >= 0 ? days : 0} 日`],
+    ];
+    cells.forEach(([k, v]) => {
+      const c = document.createElement('div');
+      c.className = 'bg-emerald-900/50 rounded p-2 ring-1 ring-emerald-700/40';
+      c.innerHTML = `<div class="text-emerald-300/60">${escapeHtml(k)}</div><div class="text-emerald-100 font-mono font-semibold mt-0.5">${escapeHtml(v)}</div>`;
+      stats.appendChild(c);
+    });
+    area.appendChild(stats);
+
+    if (!achieved && days > 0) {
+      const sched = document.createElement('div');
+      sched.className = 'mt-3 grid grid-cols-3 gap-3 text-xs';
+      const items = [
+        ['日割り', perDay],
+        ['週割り', perWeek],
+        ['月割り', perMonth],
+      ];
+      items.forEach(([k, v]) => {
+        const c = document.createElement('div');
+        c.className = 'bg-amber-400/10 ring-1 ring-amber-400/30 rounded p-2';
+        c.innerHTML = `<div class="text-amber-300/80">${escapeHtml(k)}必要額</div><div class="text-amber-100 font-mono font-semibold mt-0.5">¥${fmt(v)}</div>`;
+        sched.appendChild(c);
+      });
+      area.appendChild(sched);
+    } else if (achieved) {
+      const ok = document.createElement('div');
+      ok.className = 'mt-3 text-center text-amber-300 font-bold text-lg';
+      ok.textContent = '目標達成おめでとうございます！';
+      area.appendChild(ok);
+    } else if (days <= 0 && !achieved) {
+      const ng = document.createElement('div');
+      ng.className = 'mt-3 text-center text-rose-300 text-sm';
+      ng.textContent = '期限を過ぎています。目標を再設定してください。';
+      area.appendChild(ng);
+    }
+  }
+
+  function renderTx() {
+    const arr = loadTx();
+    const list = $('tx-list');
+    list.innerHTML = '';
+    if (!arr.length) {
+      const li = document.createElement('li');
+      li.className = 'text-emerald-300/40 text-xs text-center py-2';
+      li.textContent = '(取引なし)';
+      list.appendChild(li);
+      return;
+    }
+    arr.slice().reverse().forEach((t, idx) => {
+      const realIdx = arr.length - 1 - idx;
+      const li = document.createElement('li');
+      li.className = 'flex items-center justify-between bg-emerald-900/40 rounded px-3 py-1.5 ring-1 ring-emerald-700/40';
+      const left = document.createElement('div');
+      const sign = t.amount >= 0 ? 'text-amber-300' : 'text-rose-300';
+      left.innerHTML = `<span class="font-mono ${sign} font-semibold">${t.amount >= 0 ? '+' : ''}¥${fmt(t.amount)}</span> <span class="text-emerald-200/70 ml-2 text-xs">${escapeHtml(t.memo || '')}</span> <span class="text-emerald-300/40 text-xs ml-2">${escapeHtml(t.date)}</span>`;
+      const del = document.createElement('button');
+      del.setAttribute('aria-label', '取引' + (realIdx+1) + '削除');
+      del.className = 'text-emerald-300/50 hover:text-rose-300 text-xs focus:ring-2 focus:ring-rose-400 rounded px-1 transition';
+      del.textContent = '×';
+      del.addEventListener('click', () => {
+        const a = loadTx();
+        a.splice(realIdx, 1);
+        saveTx(a);
+        renderTx();
+        renderProgress();
+      });
+      li.appendChild(left);
+      li.appendChild(del);
+      list.appendChild(li);
+    });
+  }
+
+  // restore
+  const g = loadGoal();
+  if (g) {
+    $('goal-amount').value = g.amount || '';
+    $('goal-date').value = g.date || '';
+    $('goal-current').value = g.current || 0;
+    $('goal-title').value = g.title || '';
+  }
+  renderProgress();
+  renderTx();
+
+  $('save-goal').addEventListener('click', () => {
+    const amount = parseInt($('goal-amount').value, 10);
+    const date = $('goal-date').value;
+    const current = parseInt($('goal-current').value, 10) || 0;
+    const title = $('goal-title').value.trim();
+    if (!amount || amount <= 0) { alert('目標金額を入力してください'); return; }
+    if (!date) { alert('期限を入力してください'); return; }
+    saveGoal({ amount, date, current, title });
+    lastAchieved = false; // 再評価
+    renderProgress();
+  });
+
+  $('add-tx').addEventListener('click', () => {
+    const amount = parseInt($('tx-amount').value, 10);
+    const memo = $('tx-memo').value.trim();
+    if (isNaN(amount) || amount === 0) { alert('金額を入力してください（マイナスで取り崩し）'); return; }
+    const arr = loadTx();
+    const today = new Date();
+    const d = `${today.getFullYear()}-${String(today.getMonth()+1).padStart(2,'0')}-${String(today.getDate()).padStart(2,'0')}`;
+    arr.push({ amount, memo, date: d });
+    saveTx(arr);
+    $('tx-amount').value = '';
+    $('tx-memo').value = '';
+    renderTx();
+    renderProgress();
+  });
+
+  $('clear-tx').addEventListener('click', () => {
+    if (!confirm('取引履歴を全削除しますか？')) return;
+    saveTx([]);
+    renderTx();
+    renderProgress();
+  });
+
+  // Enter key for tx amount
+  $('tx-amount').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); $('add-tx').click(); }
+  });
+  $('tx-memo').addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); $('add-tx').click(); }
+  });
+})();
+</script>
+</body>
+</html>
